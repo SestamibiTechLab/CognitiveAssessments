@@ -14,7 +14,7 @@ Order of operations for every release:
 ## Project Overview
 
 React Native / Expo managed workflow app for clinical cognitive screening.
-Assessments: SLUMS, RUDAS, AD8, MoCA.
+Assessments: SLUMS, RUDAS, AD8, Short IQCODE. MoCA and Delirium Tools are link-outs only (no instrument content reproduced).
 
 ## Key Config
 

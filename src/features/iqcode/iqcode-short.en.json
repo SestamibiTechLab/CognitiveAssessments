@@ -1,0 +1,52 @@
+{
+  "id": "iqcode-short",
+  "language": "en",
+  "instruction": "Now we want you to remember what your friend or relative was like 10 years ago and to compare it with what he/she is like now. 10 years ago was in {year}. Below are situations where this person has to use his/her memory or intelligence and we want you to indicate whether this has improved, stayed the same or got worse in that situation over the past 10 years. Note the importance of comparing his/her present performance with 10 years ago. So if 10 years ago this person always forgot where he/she had left things, and he/she still does, then this would be considered \"Hasn't changed much\". Please indicate the changes you have observed by selecting the appropriate answer.",
+  "stem": "Compared with 10 years ago how is this person at:",
+  "scale": [
+    { "value": 1, "label": "Much improved" },
+    { "value": 2, "label": "A bit improved" },
+    { "value": 3, "label": "Not much change" },
+    { "value": 4, "label": "A bit worse" },
+    { "value": 5, "label": "Much worse" }
+  ],
+  "items": [
+    "Remembering things about family and friends e.g. occupations, birthdays, addresses",
+    "Remembering things that have happened recently",
+    "Recalling conversations a few days later",
+    "Remembering his/her address and telephone number",
+    "Remembering what day and month it is",
+    "Remembering where things are usually kept",
+    "Remembering where to find things which have been put in a different place from usual",
+    "Knowing how to work familiar machines around the house",
+    "Learning to use a new gadget or machine around the house",
+    "Learning new things in general",
+    "Following a story in a book or on TV",
+    "Making decisions on everyday matters",
+    "Handling money for shopping",
+    "Handling financial matters e.g. the pension, dealing with the bank",
+    "Handling other everyday arithmetic problems e.g. knowing how much food to buy, knowing how long between visits from family or friends",
+    "Using his/her intelligence to understand what's going on and to reason things through"
+  ],
+  "relationships": [
+    { "id": "spouse", "label": "Spouse / partner" },
+    { "id": "child", "label": "Child" },
+    { "id": "sibling", "label": "Sibling" },
+    { "id": "relative", "label": "Other relative" },
+    { "id": "friend", "label": "Friend / neighbor" },
+    { "id": "caregiver", "label": "Professional caregiver" },
+    { "id": "other", "label": "Other" }
+  ],
+  "credits": {
+    "title": "Credits",
+    "paragraphs": [
+      "Short Form of the Informant Questionnaire on Cognitive Decline in the Elderly (Short IQCODE)\nby A. F. Jorm\nCentre for Mental Health Research, The Australian National University, Canberra, Australia",
+      "There is no copyright on the Short IQCODE."
+    ],
+    "reference": {
+      "before": "Reference: Jorm AF. A short form of the Informant Questionnaire on Cognitive Decline in the Elderly (IQCODE): development and cross-validation. ",
+      "journal": "Psychological Medicine",
+      "after": " 1994; 24(1): 145-153."
+    }
+  }
+}

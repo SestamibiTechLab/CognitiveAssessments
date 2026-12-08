@@ -45,3 +45,26 @@ export function getInterpretation(score, highSchoolEducation) {
   if (score >= 20) return "Mild neurocognitive disorder";
   return "Dementia";
 }
+
+const QUESTION_GROUPS = [
+  { label: "Question 1", ids: ["q1"] },
+  { label: "Question 2", ids: ["q2"] },
+  { label: "Question 3", ids: ["q3"] },
+  { label: "Question 5", ids: ["q5a", "q5b"] },
+  { label: "Question 6", ids: ["q6a", "q6b", "q6c", "q6d"] },
+  { label: "Question 7", ids: ["q7a", "q7b", "q7c", "q7d", "q7e"] },
+  { label: "Question 8", ids: ["q8a", "q8b", "q8c"] },
+  { label: "Question 9", ids: ["q9a", "q9b"] },
+  { label: "Question 10", ids: ["q10a", "q10b"] },
+  { label: "Question 11", ids: ["q11a", "q11b", "q11c", "q11d"] },
+];
+
+export function questionScores(answers) {
+  return QUESTION_GROUPS.map((group) => {
+    const pts = group.ids.reduce((sum, id) => {
+      const item = QUESTION_ITEMS.find((q) => q.id === id);
+      return answers?.[id] && item ? sum + item.points : sum;
+    }, 0);
+    return { label: group.label, pts };
+  });
+}

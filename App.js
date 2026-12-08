@@ -1,46 +1,64 @@
 import { Audio } from "expo-av";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { addSessionScore, clearSessionHistory, getSessionHistory } from "./src/features/history/session-store";
-import { QUESTION_ITEMS, STORY_TEXT, calculateScore, getInterpretation } from "./src/features/slums/scoring";
+import { STORY_TEXT, calculateScore, getInterpretation, questionScores } from "./src/features/slums/scoring";
 import { calculateRudasScore, getRudasInterpretation, getRudasQuestionScores } from "./src/features/rudas/scoring";
 import { AD8_ITEMS, calculateAd8Score, getAd8Interpretation, getAd8QuestionScores } from "./src/features/ad8/scoring";
+import IQCODE_DATA from "./src/features/iqcode/iqcode-short.en.json";
+import {
+  IQCODE_CUTOFF,
+  IQCODE_ITEM_IDS,
+  IQCODE_MAX_RATING,
+  buildIqcodeResult,
+  calculateIqcodeScore,
+  countIqcodeAnswered,
+  formatIqcodeScore,
+  getIqcodeInstruction,
+  getIqcodeInterpretation,
+  getIqcodeQuestionScores,
+  getIqcodeRelationshipLabel,
+} from "./src/features/iqcode/scoring";
+import { DELIRIUM_TOOLS, openDeliriumTool } from "./src/features/delirium/tools";
+import { promptExportResult } from "./src/features/pdf/result-pdf";
 import { OnboardingProvider } from "./src/features/onboarding/OnboardingContext";
 import { useOnboarding } from "./src/features/onboarding/useOnboarding";
 import WalkthroughCarousel from "./src/screens/WalkthroughCarousel";
 
-const QUESTION_GROUPS = [
-  { label: "Question 1", ids: ["q1"] },
-  { label: "Question 2", ids: ["q2"] },
-  { label: "Question 3", ids: ["q3"] },
-  { label: "Question 5", ids: ["q5a", "q5b"] },
-  { label: "Question 6", ids: ["q6a", "q6b", "q6c", "q6d"] },
-  { label: "Question 7", ids: ["q7a", "q7b", "q7c", "q7d", "q7e"] },
-  { label: "Question 8", ids: ["q8a", "q8b", "q8c"] },
-  { label: "Question 9", ids: ["q9a", "q9b"] },
-  { label: "Question 10", ids: ["q10a", "q10b"] },
-  { label: "Question 11", ids: ["q11a", "q11b", "q11c", "q11d"] },
-];
-
-function questionScores(answers) {
-  return QUESTION_GROUPS.map((group) => {
-    const pts = group.ids.reduce((sum, id) => {
-      const item = QUESTION_ITEMS.find((q) => q.id === id);
-      return answers?.[id] && item ? sum + item.points : sum;
-    }, 0);
-    return { label: group.label, pts };
-  });
-}
-
-function Button({ label, onPress, variant = "primary" }) {
+function Button({ label, onPress, variant = "primary", disabled = false }) {
   return (
     <Pressable
-      style={[styles.button, variant === "secondary" ? styles.buttonSecondary : styles.buttonPrimary]}
+      style={[
+        styles.button,
+        variant === "secondary" ? styles.buttonSecondary : styles.buttonPrimary,
+        disabled && styles.buttonDisabled,
+      ]}
       onPress={onPress}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
     >
       <Text style={styles.buttonText}>{label}</Text>
     </Pressable>
+  );
+}
+
+function CreditsScreen({ title = "Credits", paragraphs, reference, onBack }) {
+  return (
+    <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <Text style={styles.title}>{title}</Text>
+      {paragraphs.map((text) => (
+        <Text key={text} style={styles.creditsBody}>{text}</Text>
+      ))}
+      {reference && (
+        <Text style={styles.creditsReference}>
+          {reference.before}
+          <Text style={styles.creditsJournal}>{reference.journal}</Text>
+          {reference.after}
+        </Text>
+      )}
+      <Button label="Back" variant="secondary" onPress={onBack} />
+    </ScrollView>
   );
 }
 
@@ -115,6 +133,9 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
   const [rudasTimerSeconds, setRudasTimerSeconds] = useState(60);
   const [rudasTimerRunning, setRudasTimerRunning] = useState(false);
   const [ad8Answers, setAd8Answers] = useState({});
+  const [iqcodeAnswers, setIqcodeAnswers] = useState({});
+  const [iqcodeRelationship, setIqcodeRelationship] = useState(null);
+  const [iqcodeYearsKnown, setIqcodeYearsKnown] = useState("");
   const [showCube, setShowCube] = useState(false);
   const [storyPlaying, setStoryPlaying] = useState(false);
   const storySoundRef = useRef(null);
@@ -168,6 +189,12 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
       rudas_credits: "rudas",
       ad8_assessment: "ad8",
       ad8_credits: "ad8",
+      iqcode: "main",
+      iqcode_assessment: "iqcode",
+      iqcode_credits: "iqcode",
+      deliriumTools: "main",
+      dementiaTips: "main",
+      dementiaTipsReferences: "dementiaTips",
     };
     const handler = BackHandler.addEventListener("hardwareBackPress", () => {
       if (screen === "main") return false;
@@ -209,6 +236,13 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   const resetAd8Assessment = () => {
     setAd8Answers({});
+    setSaved(false);
+  };
+
+  const resetIqcodeAssessment = () => {
+    setIqcodeAnswers({});
+    setIqcodeRelationship(null);
+    setIqcodeYearsKnown("");
     setSaved(false);
   };
 
@@ -262,6 +296,19 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
       answers: { ...rudasAnswers, animalCount: rudasAnimalCount },
       createdAt: Date.now(),
     });
+    setHistory(await getSessionHistory());
+    setSaved(true);
+    clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSaved(false), 3000);
+  };
+
+  const iqcodeHandleSave = async () => {
+    const result = buildIqcodeResult(iqcodeAnswers, {
+      relationship: iqcodeRelationship,
+      yearsKnown: iqcodeYearsKnown === "" ? null : Number(iqcodeYearsKnown),
+    });
+    if (!result) return;
+    await addSessionScore(result);
     setHistory(await getSessionHistory());
     setSaved(true);
     clearTimeout(savedTimer.current);
@@ -814,7 +861,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
         <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
         <Button label="Start Assessment" onPress={() => { resetAd8Assessment(); setScreen("ad8_assessment"); }} />
         <Button label="Credits/Guidance" variant="secondary" onPress={() => setScreen("ad8_credits")} />
-        <Button label="Anonymous History" variant="secondary" onPress={() => goHistory("ad8")} />
+        <Button label="Saved Assessments" variant="secondary" onPress={() => goHistory("ad8")} />
         <Button label="Back" variant="secondary" onPress={() => setScreen("main")} />
       </ScrollView>
     );
@@ -897,10 +944,134 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
     );
   }
 
+  if (screen === "iqcode") {
+    return (
+      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+        <Text style={styles.title}>Short IQCODE</Text>
+        <Text style={styles.muted}>Informant Questionnaire on Cognitive Decline in the Elderly</Text>
+        <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
+        <Text style={styles.muted}>Completed by an informant (a relative, friend, or caregiver) who knows the person well.</Text>
+        <Button label="Start Assessment" onPress={() => { resetIqcodeAssessment(); setScreen("iqcode_assessment"); }} />
+        <Button label="Credits" variant="secondary" onPress={() => setScreen("iqcode_credits")} />
+        <Button label="Saved Assessments" variant="secondary" onPress={() => goHistory("iqcode")} />
+        <Button label="Back" variant="secondary" onPress={() => setScreen("main")} />
+      </ScrollView>
+    );
+  }
+
+  if (screen === "iqcode_assessment") {
+    const answeredCount = countIqcodeAnswered(iqcodeAnswers);
+    const remainingCount = IQCODE_ITEM_IDS.length - answeredCount;
+    const iqcodeScore = calculateIqcodeScore(iqcodeAnswers);
+    return (
+      <ScrollView
+        style={styles.screen}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <Text style={styles.title}>Short IQCODE</Text>
+
+        <View style={styles.questionCard}>
+          <Text style={styles.cardTitle}>Informant (optional)</Text>
+          <Text style={styles.mutedSmall}>Relationship to the person being assessed</Text>
+          <View style={styles.chipRow}>
+            {IQCODE_DATA.relationships.map(({ id, label }) => {
+              const selected = iqcodeRelationship === id;
+              return (
+                <Pressable
+                  key={id}
+                  style={[styles.chip, selected && styles.chipActive]}
+                  onPress={() => setIqcodeRelationship(selected ? null : id)}
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={[styles.chipText, selected && styles.chipTextActive]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.mutedSmall}>Years the informant has known the person</Text>
+          <TextInput
+            style={styles.numberInput}
+            value={iqcodeYearsKnown}
+            onChangeText={(text) => setIqcodeYearsKnown(text.replace(/\D/g, "").slice(0, 2))}
+            keyboardType="number-pad"
+            maxLength={2}
+            placeholder="Years"
+            placeholderTextColor="#999"
+          />
+        </View>
+
+        <View style={styles.questionCard}>
+          <Text style={styles.creditsBody}>{getIqcodeInstruction()}</Text>
+        </View>
+
+        <Text style={styles.cardTitle}>{IQCODE_DATA.stem}</Text>
+
+        {IQCODE_DATA.items.map((text, index) => {
+          const id = IQCODE_ITEM_IDS[index];
+          return (
+            <View key={id} style={styles.questionCard}>
+              <Text style={styles.iqcodeItemText}>{index + 1}. {text}</Text>
+              <View style={styles.iqcodeRatingRow}>
+                {IQCODE_DATA.scale.map(({ value, label }) => {
+                  const selected = iqcodeAnswers[id] === value;
+                  return (
+                    <Pressable
+                      key={value}
+                      style={[styles.iqcodeChoice, selected && styles.iqcodeChoiceActive]}
+                      onPress={() => setIqcodeAnswers((prev) => ({ ...prev, [id]: value }))}
+                      accessibilityLabel={`${value}, ${label}`}
+                      accessibilityState={{ selected }}
+                    >
+                      <Text style={[styles.iqcodeChoiceNumber, selected && styles.iqcodeChoiceTextActive]}>{value}</Text>
+                      <Text style={[styles.iqcodeChoiceLabel, selected && styles.iqcodeChoiceTextActive]}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })}
+
+        <View style={styles.resultCard}>
+          {iqcodeScore === null ? (
+            <>
+              <Text style={styles.cardTitle}>{remainingCount} of {IQCODE_ITEM_IDS.length} items remaining</Text>
+              <Text style={styles.mutedSmall}>
+                All {IQCODE_ITEM_IDS.length} items are required to calculate the score and save the result.
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.bigText}>Average: {formatIqcodeScore(iqcodeScore)} / {IQCODE_MAX_RATING}</Text>
+              <Text style={styles.cardTitle}>{getIqcodeInterpretation(iqcodeScore)}</Text>
+              <Text style={styles.mutedSmall}>
+                Screening cutoff: average of {IQCODE_CUTOFF} or higher. Higher scores indicate more decline.
+              </Text>
+            </>
+          )}
+        </View>
+
+        <Button label="Save Anonymous Result" onPress={iqcodeHandleSave} disabled={iqcodeScore === null} />
+        {saved && <Text style={styles.savedText}>Saved!</Text>}
+        <Button label="View History" variant="secondary" onPress={() => goHistory("iqcode_assessment")} />
+        <Button label="Start New Assessment" variant="secondary" onPress={resetIqcodeAssessment} />
+        <Button label="Dementia Tips" variant="secondary" onPress={() => setScreen("dementiaTips")} />
+        <Button label="Back" variant="secondary" onPress={() => setScreen("iqcode")} />
+      </ScrollView>
+    );
+  }
+
+  if (screen === "iqcode_credits") {
+    return <CreditsScreen {...IQCODE_DATA.credits} onBack={() => setScreen("iqcode")} />;
+  }
+
   if (screen === "history") {
     return (
       <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Anonymous History</Text>
+        <Text style={styles.title}>Saved Assessments</Text>
         <Text>No names stored.</Text>
         {history.length === 0 ? (
           <Text style={styles.muted}>No saved entries yet.</Text>
@@ -916,7 +1087,11 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
             return (
               <Pressable style={styles.card} key={key} onPress={toggle}>
                 <View style={styles.historyRow}>
-                  <Text style={styles.cardTitle}>Score: {entry.score} / {entry.assessmentType === "AD8" ? 8 : 30}</Text>
+                  <Text style={styles.cardTitle}>
+                    {entry.assessmentType === "IQCODE"
+                      ? `Average: ${formatIqcodeScore(entry.score)} / ${IQCODE_MAX_RATING}`
+                      : `Score: ${entry.score} / ${entry.assessmentType === "AD8" ? 8 : 30}`}
+                  </Text>
                   <Text style={styles.mutedSmall}>{expanded ? "▲" : "▼"}</Text>
                 </View>
                 {entry.assessmentType && <Text style={styles.mutedSmall}>{entry.assessmentType}</Text>}
@@ -929,13 +1104,22 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
                       ? getRudasQuestionScores(entry.answers)
                       : entry.assessmentType === "AD8"
                         ? getAd8QuestionScores(entry.answers)
-                        : questionScores(entry.answers)
+                        : entry.assessmentType === "IQCODE"
+                          ? getIqcodeQuestionScores(entry.answers)
+                          : questionScores(entry.answers)
                     ).map(({ label, pts }) => (
                       <View key={label} style={styles.historyRow}>
                         <Text style={styles.mutedSmall}>{label}</Text>
                         <Text style={styles.mutedSmall}>{pts}</Text>
                       </View>
                     ))}
+                    {entry.assessmentType === "IQCODE" && entry.informant && (
+                      <Text style={styles.mutedSmall}>
+                        Informant: {getIqcodeRelationshipLabel(entry.informant.relationship) ?? "relationship not recorded"}
+                        {entry.informant.yearsKnown != null ? `, known ${entry.informant.yearsKnown} years` : ""}
+                      </Text>
+                    )}
+                    <Button label="Print / Export PDF" variant="secondary" onPress={() => promptExportResult(entry)} />
                   </>
                 )}
               </Pressable>
@@ -950,7 +1134,9 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
             setHistory([]);
           }}
         />
-        <Button label="Return to Assessment" variant="secondary" onPress={() => setScreen(returnScreen)} />
+        {returnScreen !== "main" && (
+          <Button label="Return to Assessment" variant="secondary" onPress={() => setScreen(returnScreen)} />
+        )}
         <Button label="Back Home" onPress={() => setScreen("main")} />
       </ScrollView>
     );
@@ -963,7 +1149,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
         <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
         <Button label="Start Assessment" onPress={() => { resetAssessment(); setScreen("assessment"); }} />
         <Button label="Credits/Guidance" variant="secondary" onPress={() => setScreen("credits")} />
-        <Button label="Anonymous History" variant="secondary" onPress={() => goHistory("home")} />
+        <Button label="Saved Assessments" variant="secondary" onPress={() => goHistory("home")} />
         <Button label="Back" variant="secondary" onPress={() => setScreen("main")} />
         <StatusBar style="auto" />
       </ScrollView>
@@ -978,7 +1164,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
         <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
         <Button label="Start Assessment" onPress={() => { resetRudasAssessment(); setScreen("rudas_assessment"); }} />
         <Button label="Credits/Guidance" variant="secondary" onPress={() => setScreen("rudas_credits")} />
-        <Button label="Anonymous History" variant="secondary" onPress={() => goHistory("rudas")} />
+        <Button label="Saved Assessments" variant="secondary" onPress={() => goHistory("rudas")} />
         <Button label="Back" variant="secondary" onPress={() => setScreen("main")} />
       </ScrollView>
     );
@@ -987,7 +1173,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
   if (screen === "about") {
     return (
       <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
-        <Text style={styles.title}>About</Text>
+        <Text style={styles.title}>About/Donate</Text>
         <Text style={styles.creditsBody}>
           Cognitive Assessments is a free tool for clinicians and caregivers to administer validated cognitive screening assessments. No personal health information is stored.
         </Text>
@@ -1009,7 +1195,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
     return (
       <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>Privacy Policy</Text>
-        <Text style={styles.mutedSmall}>Last updated: May 3, 2026</Text>
+        <Text style={styles.mutedSmall}>Last updated: December 7, 2026</Text>
 
         <Text style={styles.privacySection}>For Reference Only — Not a Medical Device</Text>
         <Text style={styles.creditsBody}>
@@ -1021,14 +1207,24 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
           We do not access, collect, use, transmit, or share any personal or sensitive information, including name, date of birth, protected health information, health or fitness data, location, device identifiers, or any other identifying information. No data is ever transmitted to any server, third party, or external service.
         </Text>
 
-        <Text style={styles.privacySection}>Local Storage (Anonymous Session History)</Text>
+        <Text style={styles.privacySection}>Local Storage (Saved Assessments)</Text>
         <Text style={styles.creditsBody}>
-          The optional anonymous session history is stored exclusively on your device. It contains no patient name, identifier, or personally identifying information, is never transmitted off the device, and can be deleted at any time using "Clear History."
+          Saved assessments are optional and are stored exclusively on your device. They contain no patient name, identifier, or personally identifying information, are never transmitted off the device, and can be deleted at any time using "Clear History."
         </Text>
 
         <Text style={styles.privacySection}>Permissions</Text>
         <Text style={styles.creditsBody}>
-          The app does not request any dangerous or runtime permissions. The only system capability used is the device's built-in text-to-speech engine to optionally read assessment text aloud, which does not access the microphone or any personal data.
+          The app does not request any dangerous or runtime permissions. The system capabilities it uses are: audio playback of a bundled recording of the SLUMS story (the app never records audio or accesses the microphone); the device's share sheet and print dialog, to export or print a result as a PDF when you choose to; and an in-app web browser, to open the external Delirium Tools links.
+        </Text>
+
+        <Text style={styles.privacySection}>PDF Export Contains No Identifiable Information</Text>
+        <Text style={styles.creditsBody}>
+          An exported or printed PDF contains no name, ID, date of birth, or any other personally identifying information, and the app has no field for entering one. It contains only the assessment name, the date and time the result was saved, the score and interpretation, the responses entered in the assessment (for the Short IQCODE this includes the informant's relationship category and years known), and a footer with the source, a disclaimer, and the app name and version. The PDF is created on your device and is never uploaded or transmitted by the app. Once you share or print it, the file goes only where you send it.
+        </Text>
+
+        <Text style={styles.privacySection}>External Links</Text>
+        <Text style={styles.creditsBody}>
+          The Delirium Tools page opens third-party websites in an in-app browser. The app sends those sites no assessment results or personal information. As with any web page, a site you visit can see standard connection information such as your IP address, and is governed by its own privacy policy.
         </Text>
 
         <Text style={styles.privacySection}>Medical Literature</Text>
@@ -1060,6 +1256,26 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
         <Pressable onPress={() => Linking.openURL("https://mocacognition.com/paper")}>
           <Text style={styles.link}>mocacognition.com/paper</Text>
         </Pressable>
+        <Button label="Back" variant="secondary" onPress={() => setScreen("main")} />
+      </ScrollView>
+    );
+  }
+
+  if (screen === "deliriumTools") {
+    return (
+      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Delirium Tools</Text>
+        <Text style={styles.muted}>Links to external delirium assessment resources.</Text>
+        {DELIRIUM_TOOLS.map((tool) => (
+          <View key={tool.id} style={styles.questionCard}>
+            <Text style={styles.cardTitle}>{tool.name}</Text>
+            <Text style={styles.creditsBody}>{tool.description}</Text>
+            <Button label={`Open ${tool.name}`} onPress={() => openDeliriumTool(tool.url)} />
+          </View>
+        ))}
+        <Text style={styles.mutedSmall}>
+          Links open external websites. These are not tools from this app, and nothing from these instruments is reproduced here.
+        </Text>
         <Button label="Back" variant="secondary" onPress={() => setScreen("main")} />
       </ScrollView>
     );
@@ -1427,9 +1643,17 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
         <Text style={styles.assessmentCardTitle}>AD8</Text>
         <Text style={styles.assessmentCardSubtitle}>AD8 Dementia Screening Interview</Text>
       </Pressable>
+      <Pressable style={styles.assessmentCard} onPress={() => setScreen("iqcode")}>
+        <Text style={styles.assessmentCardTitle}>IQCODE</Text>
+        <Text style={styles.assessmentCardSubtitle}>Short Informant Questionnaire on Cognitive Decline</Text>
+      </Pressable>
       <Pressable style={styles.assessmentCard} onPress={() => setScreen("moca")}>
         <Text style={styles.assessmentCardTitle}>MoCA</Text>
         <Text style={styles.assessmentCardSubtitle}>Montreal Cognitive Assessment</Text>
+      </Pressable>
+      <Pressable style={styles.assessmentCard} onPress={() => setScreen("deliriumTools")}>
+        <Text style={styles.assessmentCardTitle}>Delirium Tools</Text>
+        <Text style={styles.assessmentCardSubtitle}>Links to external delirium assessments</Text>
       </Pressable>
       <StatusBar style="auto" />
       <View style={styles.footerLinks}>
@@ -1439,8 +1663,11 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
         <Pressable onPress={() => setScreen("dementiaTips")} style={{ alignItems: "center", marginBottom: 8 }}>
           <Text style={styles.aboutLink}>Dementia Tips</Text>
         </Pressable>
+        <Pressable onPress={() => goHistory("main")} style={{ alignItems: "center", marginBottom: 8 }}>
+          <Text style={styles.aboutLink}>Saved Assessments</Text>
+        </Pressable>
         <Pressable onPress={() => setScreen("about")} style={{ alignItems: "center" }}>
-          <Text style={styles.aboutLink}>About</Text>
+          <Text style={styles.aboutLink}>About/Donate</Text>
         </Pressable>
       </View>
     </ScrollView>
@@ -1836,5 +2063,80 @@ const styles = StyleSheet.create({
   tipsTableDrug: {
     fontWeight: "700",
     color: "#1f2d5c",
+  },
+  buttonDisabled: {
+    opacity: 0.45,
+  },
+  chipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  chip: {
+    borderWidth: 1,
+    borderColor: "#1f2d5c",
+    borderRadius: 16,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: "#fff",
+  },
+  chipActive: {
+    backgroundColor: "#1f2d5c",
+  },
+  chipText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#1f2d5c",
+  },
+  chipTextActive: {
+    color: "#fff",
+  },
+  numberInput: {
+    width: 90,
+    borderWidth: 1,
+    borderColor: "#1f2d5c",
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    fontSize: 16,
+    backgroundColor: "#fff",
+  },
+  iqcodeItemText: {
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: "600",
+    color: "#121212",
+  },
+  iqcodeRatingRow: {
+    flexDirection: "row",
+    gap: 4,
+  },
+  iqcodeChoice: {
+    flex: 1,
+    alignItems: "center",
+    gap: 2,
+    borderWidth: 1,
+    borderColor: "#1f2d5c",
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    backgroundColor: "#fff",
+  },
+  iqcodeChoiceActive: {
+    backgroundColor: "#1f2d5c",
+  },
+  iqcodeChoiceNumber: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#1f2d5c",
+  },
+  iqcodeChoiceLabel: {
+    fontSize: 10,
+    fontWeight: "600",
+    textAlign: "center",
+    color: "#1f2d5c",
+  },
+  iqcodeChoiceTextActive: {
+    color: "#fff",
   },
 });
