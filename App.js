@@ -21,6 +21,15 @@ import {
   getIqcodeRelationshipLabel,
 } from "./src/features/iqcode/scoring";
 import { DELIRIUM_TOOLS, openDeliriumTool } from "./src/features/delirium/tools";
+import FOURAT_DATA from "./src/features/fourat/4at.en.json";
+import {
+  FOURAT_MAX_SCORE,
+  buildFourAtResult,
+  calculateFourAtScore,
+  getFourAtBand,
+  getFourAtQuestionScores,
+  isFourAtComplete,
+} from "./src/features/fourat/scoring";
 import { promptExportResult } from "./src/features/pdf/result-pdf";
 import { OnboardingProvider } from "./src/features/onboarding/OnboardingContext";
 import { useOnboarding } from "./src/features/onboarding/useOnboarding";
@@ -133,6 +142,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
   const [rudasTimerSeconds, setRudasTimerSeconds] = useState(60);
   const [rudasTimerRunning, setRudasTimerRunning] = useState(false);
   const [ad8Answers, setAd8Answers] = useState({});
+  const [fourAtAnswers, setFourAtAnswers] = useState({});
   const [iqcodeAnswers, setIqcodeAnswers] = useState({});
   const [iqcodeRelationship, setIqcodeRelationship] = useState(null);
   const [iqcodeYearsKnown, setIqcodeYearsKnown] = useState("");
@@ -193,6 +203,9 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
       iqcode_assessment: "iqcode",
       iqcode_credits: "iqcode",
       deliriumTools: "main",
+      fourat: "deliriumTools",
+      fourat_assessment: "fourat",
+      fourat_credits: "fourat",
       dementiaTips: "main",
       dementiaTipsReferences: "dementiaTips",
     };
@@ -236,6 +249,11 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   const resetAd8Assessment = () => {
     setAd8Answers({});
+    setSaved(false);
+  };
+
+  const resetFourAtAssessment = () => {
+    setFourAtAnswers({});
     setSaved(false);
   };
 
@@ -286,6 +304,16 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
     savedTimer.current = setTimeout(() => setSaved(false), 3000);
   };
 
+  const fourAtHandleSave = async () => {
+    const result = buildFourAtResult(fourAtAnswers);
+    if (!result) return;
+    await addSessionScore(result);
+    setHistory(await getSessionHistory());
+    setSaved(true);
+    clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSaved(false), 3000);
+  };
+
   const rudasHandleSave = async () => {
     const rs = calculateRudasScore(rudasAnswers, rudasAnimalCount);
     const ri = getRudasInterpretation(rs);
@@ -317,7 +345,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "assessment") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>SLUMS Mental Status Exam</Text>
         <QuestionSection title="1. What day of the week is it?" maxPoints={1}>
           <Pressable style={styles.row} onPress={() => toggleScore("q1")}>
@@ -606,7 +634,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "credits") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>Credits/Guidance</Text>
         <Text style={styles.creditsBody}>
           The Saint Louis University Mental Status exam is an assessment tool for mild cognitive impairment and dementia and was developed in partnership with the Geriatrics Research, Education and Clinical Center at the St. Louis Veterans Administration Medical Center.
@@ -631,7 +659,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
     const rudasInterpretation = getRudasInterpretation(rudasScore);
 
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>RUDAS Assessment</Text>
 
         {/* Item 1: Memory Registration (no scoring) */}
@@ -837,7 +865,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "rudas_credits") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>Credits/Guidance</Text>
         <Text style={styles.creditsBody}>
           The Rowland Universal Dementia Assessment Scale (RUDAS): A Multicultural Cognitive Assessment Scale – (Storey J, Rowland J, Basic D, Conforti D &amp; Dickson H [2004] <Text style={styles.creditsJournal}>International Psychogeriatrics</Text>, 16(1) 13-31) is a short cognitive screening instrument designed to minimise the effects of cultural learning and language diversity on the assessment of baseline cognitive performance.
@@ -855,7 +883,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "ad8") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
         <Text style={styles.title}>AD8</Text>
         <Text style={styles.muted}>AD8 Dementia Screening Interview</Text>
         <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
@@ -871,7 +899,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
     const ad8Score = calculateAd8Score(ad8Answers);
     const ad8Interpretation = getAd8Interpretation(ad8Score);
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>AD8 Dementia Screening</Text>
         <View style={styles.questionCard}>
           <Text style={styles.mutedSmall}>
@@ -918,10 +946,13 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "ad8_credits") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>Credits/Guidance</Text>
         <Text style={styles.creditsBody}>
           Adapted from Galvin JE et al, The AD8, a brief informant interview to detect dementia, <Text style={styles.creditsJournal}>Neurology</Text> 2005:65:559-564. Copyright 2005. The AD8 is a copyrighted instrument of the Alzheimer's Disease Research Center, Washington University, St. Louis, Missouri. All Rights Reserved.
+        </Text>
+        <Text style={styles.creditsBody}>
+          Reprinted with permission. Copyright 2005. The Eight-item Informant Interview to Differentiate Aging and Dementia is a copyrighted instrument of Washington University, St. Louis, Missouri. All Rights Reserved.
         </Text>
         <Text style={styles.privacySection}>The AD8 Administration and Scoring Guidelines</Text>
         <Text style={styles.creditsBody}>
@@ -946,7 +977,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "iqcode") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
         <Text style={styles.title}>Short IQCODE</Text>
         <Text style={styles.muted}>Informant Questionnaire on Cognitive Decline in the Elderly</Text>
         <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
@@ -965,6 +996,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
     const iqcodeScore = calculateIqcodeScore(iqcodeAnswers);
     return (
       <ScrollView
+        key={screen}
         style={styles.screen}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
@@ -1070,7 +1102,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "history") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>Saved Assessments</Text>
         <Text>No names stored.</Text>
         {history.length === 0 ? (
@@ -1090,7 +1122,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
                   <Text style={styles.cardTitle}>
                     {entry.assessmentType === "IQCODE"
                       ? `Average: ${formatIqcodeScore(entry.score)} / ${IQCODE_MAX_RATING}`
-                      : `Score: ${entry.score} / ${entry.assessmentType === "AD8" ? 8 : 30}`}
+                      : `Score: ${entry.score} / ${entry.assessmentType === "AD8" ? 8 : entry.assessmentType === "4AT" ? FOURAT_MAX_SCORE : 30}`}
                   </Text>
                   <Text style={styles.mutedSmall}>{expanded ? "▲" : "▼"}</Text>
                 </View>
@@ -1106,7 +1138,9 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
                         ? getAd8QuestionScores(entry.answers)
                         : entry.assessmentType === "IQCODE"
                           ? getIqcodeQuestionScores(entry.answers)
-                          : questionScores(entry.answers)
+                          : entry.assessmentType === "4AT"
+                            ? getFourAtQuestionScores(entry.answers)
+                            : questionScores(entry.answers)
                     ).map(({ label, pts }) => (
                       <View key={label} style={styles.historyRow}>
                         <Text style={styles.mutedSmall}>{label}</Text>
@@ -1144,7 +1178,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "home") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
         <Text style={styles.title}>SLUMS Mental Status Exam</Text>
         <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
         <Button label="Start Assessment" onPress={() => { resetAssessment(); setScreen("assessment"); }} />
@@ -1158,7 +1192,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "rudas") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
         <Text style={styles.title}>RUDAS</Text>
         <Text style={styles.muted}>Rowland Universal Dementia Assessment Scale</Text>
         <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
@@ -1172,7 +1206,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "about") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
         <Text style={styles.title}>About/Donate</Text>
         <Text style={styles.creditsBody}>
           Cognitive Assessments is a free tool for clinicians and caregivers to administer validated cognitive screening assessments. No personal health information is stored.
@@ -1193,9 +1227,9 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "privacy") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>Privacy Policy</Text>
-        <Text style={styles.mutedSmall}>Last updated: December 7, 2026</Text>
+        <Text style={styles.mutedSmall}>Last updated: December 22, 2026</Text>
 
         <Text style={styles.privacySection}>For Reference Only — Not a Medical Device</Text>
         <Text style={styles.creditsBody}>
@@ -1214,22 +1248,22 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
         <Text style={styles.privacySection}>Permissions</Text>
         <Text style={styles.creditsBody}>
-          The app does not request any dangerous or runtime permissions. The system capabilities it uses are: audio playback of a bundled recording of the SLUMS story (the app never records audio or accesses the microphone); the device's share sheet and print dialog, to export or print a result as a PDF when you choose to; and an in-app web browser, to open the external Delirium Tools links.
+          The app does not request any dangerous or runtime permissions. The Android app declares no microphone (RECORD_AUDIO) permission. The system capabilities it uses are: audio playback of a bundled recording of the SLUMS story (the app never records audio or accesses the microphone); the device's share sheet and print dialog, to export or print a result as a PDF when you choose to; and an in-app web browser, to open the external Delirium Tools links and the official 4AT website.
         </Text>
 
-        <Text style={styles.privacySection}>PDF Export Contains No Identifiable Information</Text>
+        <Text style={styles.privacySection}>PDF Export Contains No Identifiable Information From the App</Text>
         <Text style={styles.creditsBody}>
-          An exported or printed PDF contains no name, ID, date of birth, or any other personally identifying information, and the app has no field for entering one. It contains only the assessment name, the date and time the result was saved, the score and interpretation, the responses entered in the assessment (for the Short IQCODE this includes the informant's relationship category and years known), and a footer with the source, a disclaimer, and the app name and version. The PDF is created on your device and is never uploaded or transmitted by the app. Once you share or print it, the file goes only where you send it.
+          An exported or printed PDF never contains a name, ID, date of birth, or any other personally identifying information entered by the app, and the app has no field for entering one. SLUMS, RUDAS and AD8 results print on a layout that follows the official paper form; the form's Name, Age, Patient ID, CS ID and clinician signature lines are printed blank so they can be filled in by hand after printing, and only the date and time the result was saved are filled in. Every PDF contains only the assessment name, the date and time the result was saved, the score and interpretation, the responses entered in the assessment (for the Short IQCODE this includes the informant's relationship category and years known), and the instrument's source and copyright notice, a disclaimer, and the app name and version. The PDF is created on your device and is never uploaded or transmitted by the app. Once you share or print it, the file goes only where you send it, and anything written on a printed copy is outside the app.
         </Text>
 
         <Text style={styles.privacySection}>External Links</Text>
         <Text style={styles.creditsBody}>
-          The Delirium Tools page opens third-party websites in an in-app browser. The app sends those sites no assessment results or personal information. As with any web page, a site you visit can see standard connection information such as your IP address, and is governed by its own privacy policy.
+          The Delirium Tools page opens third-party websites in an in-app browser. The 4AT can also be completed inside the app; its results are saved and exported like any other assessment, and the 4AT website is opened only when you tap its link. The app sends those sites no assessment results or personal information. As with any web page, a site you visit can see standard connection information such as your IP address, and is governed by its own privacy policy.
         </Text>
 
         <Text style={styles.privacySection}>Medical Literature</Text>
         <Text style={styles.creditsBody}>
-          All assessment content is derived exclusively from peer-reviewed medical literature and validated clinical instruments. Relevant references are available in the Credits section of each assessment.
+          All assessment content is derived exclusively from peer-reviewed medical literature and validated clinical instruments. Relevant references are available in the Credits section of each assessment. The 4AT is reproduced with its wording and scoring unchanged under the Creative Commons Attribution 4.0 licence; the AD8 is reprinted with permission of Washington University.
         </Text>
 
         <Text style={styles.privacySection}>Full Policy</Text>
@@ -1247,7 +1281,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "moca") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
         <Text style={styles.title}>MoCA</Text>
         <Text style={styles.muted}>Montreal Cognitive Assessment</Text>
         <Text style={styles.creditsBody}>
@@ -1261,20 +1295,120 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
     );
   }
 
+  if (screen === "fourat") {
+    return (
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+        <Text style={styles.title}>{FOURAT_DATA.name}</Text>
+        <Text style={styles.muted}>{FOURAT_DATA.subtitle}</Text>
+        <Text style={styles.muted}>Anonymous mode is enabled: no PHI is stored.</Text>
+        <Button label="Start Assessment" onPress={() => { resetFourAtAssessment(); setScreen("fourat_assessment"); }} />
+        <Button label="Guidance/Credits" variant="secondary" onPress={() => setScreen("fourat_credits")} />
+        <Button label="Saved Assessments" variant="secondary" onPress={() => goHistory("fourat")} />
+        <Button label="Back" variant="secondary" onPress={() => setScreen("deliriumTools")} />
+      </ScrollView>
+    );
+  }
+
+  if (screen === "fourat_assessment") {
+    const complete = isFourAtComplete(fourAtAnswers);
+    const total = calculateFourAtScore(fourAtAnswers);
+    const band = complete ? getFourAtBand(total) : null;
+    return (
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+        <Text style={styles.title}>{FOURAT_DATA.name}</Text>
+        <Text style={styles.mutedSmall}>{FOURAT_DATA.subtitle}</Text>
+        {FOURAT_DATA.items.map((item) => (
+          <View key={item.id} style={styles.questionCard}>
+            <Text style={styles.cardTitle}>{item.heading}</Text>
+            {item.instructions.map((line) => (
+              <Text key={line} style={styles.creditsBody}>{line}</Text>
+            ))}
+            {item.optionsLabel && <Text style={styles.mutedSmall}>{item.optionsLabel}</Text>}
+            {item.options.map((option, index) => {
+              const active = fourAtAnswers[item.id] === index;
+              return (
+                <Pressable
+                  key={option.label}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.ad8Choice, styles.fourAtChoice, active && styles.ad8ChoiceActive]}
+                  onPress={() => setFourAtAnswers((prev) => ({ ...prev, [item.id]: index }))}
+                >
+                  <Text style={[styles.ad8ChoiceText, styles.fourAtChoiceText, active && styles.ad8ChoiceTextActive]}>{option.label}</Text>
+                  <Text style={[styles.ad8ChoiceText, active && styles.ad8ChoiceTextActive]}>{option.score}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+
+        <View style={styles.resultCard}>
+          <Text style={styles.bigText}>
+            {FOURAT_DATA.scoreLabel}: {complete ? total : "–"} / {FOURAT_MAX_SCORE}
+          </Text>
+          {band ? (
+            <Text style={styles.cardTitle}>{band.label} {band.text}</Text>
+          ) : (
+            <Text style={styles.mutedSmall}>Rate all four items to see the score.</Text>
+          )}
+          {FOURAT_DATA.bands.map((b) => (
+            <Text key={b.label} style={styles.mutedSmall}>{b.label} {b.text}</Text>
+          ))}
+          <Text style={styles.mutedSmall}>{FOURAT_DATA.notDiagnostic}</Text>
+        </View>
+
+        <Button label="Save Anonymous Result" onPress={fourAtHandleSave} disabled={!complete} />
+        {saved && <Text style={styles.savedText}>Saved!</Text>}
+        <Button label="View History" variant="secondary" onPress={() => goHistory("fourat_assessment")} />
+        <Button label="Start New Assessment" variant="secondary" onPress={resetFourAtAssessment} />
+        <Button label="Guidance/Credits" variant="secondary" onPress={() => setScreen("fourat_credits")} />
+        <Button label="Back" variant="secondary" onPress={() => setScreen("fourat")} />
+      </ScrollView>
+    );
+  }
+
+  if (screen === "fourat_credits") {
+    return (
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Guidance/Credits</Text>
+        <Text style={styles.privacySection}>GUIDANCE NOTES</Text>
+        <Text style={styles.mutedSmall}>{FOURAT_DATA.version}</Text>
+        {FOURAT_DATA.guidanceNotes.map((para) => (
+          <Text key={para.slice(0, 40)} style={styles.creditsBody}>{para}</Text>
+        ))}
+        <Text style={styles.privacySection}>Credits</Text>
+        {FOURAT_DATA.attribution.map((line) => (
+          <Text key={line} style={styles.creditsBody}>{line}</Text>
+        ))}
+        <Pressable onPress={() => openDeliriumTool(FOURAT_DATA.officialUrl)}>
+          <Text style={styles.link}>www.the4AT.com</Text>
+        </Pressable>
+        <Button label="Back" variant="secondary" onPress={() => setScreen("fourat")} />
+      </ScrollView>
+    );
+  }
+
   if (screen === "deliriumTools") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>Delirium Tools</Text>
         <Text style={styles.muted}>Links to external delirium assessment resources.</Text>
         {DELIRIUM_TOOLS.map((tool) => (
           <View key={tool.id} style={styles.questionCard}>
             <Text style={styles.cardTitle}>{tool.name}</Text>
             <Text style={styles.creditsBody}>{tool.description}</Text>
-            <Button label={`Open ${tool.name}`} onPress={() => openDeliriumTool(tool.url)} />
+            {tool.id === "4at" && (
+              <Button label="Use 4AT in CogAssess" onPress={() => setScreen("fourat")} />
+            )}
+            <Button
+              label={tool.id === "4at" ? "Open the4AT.com" : `Open ${tool.name}`}
+              variant={tool.id === "4at" ? "secondary" : "primary"}
+              onPress={() => openDeliriumTool(tool.url)}
+            />
           </View>
         ))}
         <Text style={styles.mutedSmall}>
-          Links open external websites. These are not tools from this app, and nothing from these instruments is reproduced here.
+          Links open external websites. Apart from the 4AT, which is reproduced with its wording unchanged under its CC BY 4.0 licence, these are not tools from this app and nothing from these instruments is reproduced here.
         </Text>
         <Button label="Back" variant="secondary" onPress={() => setScreen("main")} />
       </ScrollView>
@@ -1291,7 +1425,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
       </Pressable>
     );
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>Dementia Tips</Text>
         <Text style={styles.mutedSmall}>Practical Clinical Approach for PCPs</Text>
         <Text style={styles.creditsBody}>Credits: Providence Senior Health, Marian Hodges MD et al</Text>
@@ -1582,7 +1716,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
 
   if (screen === "dementiaTipsReferences") {
     return (
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <Text style={styles.title}>References</Text>
         <Text style={styles.mutedSmall}>Dementia Tips for the PCP</Text>
 
@@ -1629,7 +1763,7 @@ function AppContent({ showWalkthrough, setShowWalkthrough }) {
   }
 
   return (
-    <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
+    <ScrollView key={screen} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.homeContent}>
       <Text style={[styles.title, { textAlign: "center" }]}>Cognitive Assessments</Text>
       <Pressable style={styles.assessmentCard} onPress={() => setScreen("home")}>
         <Text style={styles.assessmentCardTitle}>SLUMS</Text>
@@ -1930,6 +2064,19 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
     alignItems: "center",
+  },
+  fourAtChoice: {
+    flex: 0,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 8,
+  },
+  fourAtChoiceText: {
+    flex: 1,
+    textAlign: "left",
+    marginRight: 10,
   },
   ad8ChoiceActive: {
     backgroundColor: "#1f2d5c",

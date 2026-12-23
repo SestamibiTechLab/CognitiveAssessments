@@ -3,6 +3,8 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { Alert } from "react-native";
 import { AD8_ITEMS } from "../ad8/scoring";
+import FOURAT_DATA from "../fourat/4at.en.json";
+import { FOURAT_MAX_SCORE } from "../fourat/scoring";
 import IQCODE_DATA from "../iqcode/iqcode-short.en.json";
 import {
   IQCODE_CUTOFF,
@@ -14,6 +16,7 @@ import {
 } from "../iqcode/scoring";
 import { getRudasQuestionScores } from "../rudas/scoring";
 import { questionScores } from "../slums/scoring";
+import { FORM_LAYOUT_TYPES, buildFormHtml } from "./form-layouts";
 
 // The PDF is built only from a stored result. It never takes a name, ID, or free-text field.
 const DISCLAIMER = "Screening aid, not a diagnosis";
@@ -43,6 +46,13 @@ const ASSESSMENTS = {
     source:
       "Adapted from Galvin JE et al, The AD8, a brief informant interview to detect dementia, Neurology 2005:65:559-564. Copyright 2005. The AD8 is a copyrighted instrument of the Alzheimer's Disease Research Center, Washington University, St. Louis, Missouri. All Rights Reserved.",
   },
+  "4AT": {
+    name: "4AT",
+    version: `${FOURAT_DATA.subtitle}, ${FOURAT_DATA.version}`,
+    maxScore: FOURAT_MAX_SCORE,
+    valueHeader: "Score",
+    source: FOURAT_DATA.attribution.join(" "),
+  },
   IQCODE: {
     name: "Short IQCODE",
     version: "Short form, 16 items",
@@ -71,6 +81,14 @@ function buildRows(result) {
           value: scaleLabel ? `${rating} - ${scaleLabel}` : "Not answered",
         };
       });
+    case "4AT":
+      return FOURAT_DATA.items.map((item) => {
+        const option = item.options[answers[item.id]];
+        return {
+          label: `${item.heading}: ${option ? option.label : "Not answered"}`,
+          value: option ? String(option.score) : "-",
+        };
+      });
     case "RUDAS":
       return getRudasQuestionScores(answers).map(({ label, pts }) => ({ label, value: String(pts) }));
     default:
@@ -85,6 +103,9 @@ function buildContextLines(result) {
         ? "Cutoffs applied: completed high school"
         : "Cutoffs applied: did not complete high school",
     ];
+  }
+  if (result.assessmentType === "4AT") {
+    return [...FOURAT_DATA.bands.map((band) => `${band.label} ${band.text}`), FOURAT_DATA.notDiagnostic];
   }
   if (result.assessmentType === "IQCODE") {
     const cutoff = result.cutoff ?? IQCODE_CUTOFF;
@@ -107,7 +128,12 @@ function buildScoreLine(result, meta) {
   return meta.maxScore ? `Score: ${result.score} / ${meta.maxScore}` : `Score: ${result.score}`;
 }
 
-export function buildResultHtml(result) {
+export function buildResultHtml(input) {
+  // Entries saved before assessmentType existed are SLUMS results.
+  const result = input.assessmentType ? input : { ...input, assessmentType: "SLUMS" };
+  if (FORM_LAYOUT_TYPES.includes(result.assessmentType)) {
+    return buildFormHtml(result, Constants.expoConfig?.version);
+  }
   const meta = ASSESSMENTS[result.assessmentType] ?? {
     name: String(result.assessmentType),
     version: "",
@@ -182,11 +208,14 @@ export async function printResult(result) {
   await Print.printAsync({ html: buildResultHtml(result) });
 }
 
-let busy = false;
+// Guards against double taps. It expires on its own, so a print or share call that never
+// settles (seen once on Android) cannot leave the export buttons dead until the app restarts.
+const BUSY_TIMEOUT_MS = 8000;
+let busyUntil = 0;
 
 async function run(action) {
-  if (busy) return;
-  busy = true;
+  if (Date.now() < busyUntil) return;
+  busyUntil = Date.now() + BUSY_TIMEOUT_MS;
   try {
     await action();
   } catch (error) {
@@ -195,14 +224,14 @@ async function run(action) {
       Alert.alert("Could not create PDF", "Something went wrong while creating the PDF. Please try again.");
     }
   } finally {
-    busy = false;
+    busyUntil = 0;
   }
 }
 
 export function promptExportResult(result) {
   Alert.alert(
     "Print / Export PDF",
-    "This PDF has no name or ID. It contains only the assessment name, the date and time this result was saved, the score, and the item responses.",
+    "The app never fills in a name or ID. SLUMS, RUDAS and AD8 print on their official form layout with the Name, Age, ID and signature lines left blank to fill in by hand. The PDF contains only the date and time this result was saved, the score, and the item responses.",
     [
       { text: "Cancel", style: "cancel" },
       { text: "Share / Save PDF", onPress: () => run(() => shareResultPdf(result)) },

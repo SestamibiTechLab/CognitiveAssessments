@@ -1,0 +1,74 @@
+{
+  "_source": "Official 4AT form, English, version 1.2 (https://www.the4at.com/4at-download, PDF checked 2026-12-22). Wording, items, options, scores, bands and guidance notes are verbatim and must not be changed. Only the layout differs (on-screen cards), which the attribution states, as CC BY 4.0 requires.",
+  "name": "4AT",
+  "subtitle": "Assessment test for delirium & cognitive impairment",
+  "version": "Version 1.2",
+  "items": [
+    {
+      "id": "alertness",
+      "heading": "[1] ALERTNESS",
+      "instructions": [
+        "This includes patients who may be markedly drowsy (eg. difficult to rouse and/or obviously sleepy during assessment) or agitated/hyperactive. Observe the patient. If asleep, attempt to wake with speech or gentle touch on shoulder. Ask the patient to state their name and address to assist rating."
+      ],
+      "options": [
+        { "label": "Normal (fully alert, but not agitated, throughout assessment)", "score": 0 },
+        { "label": "Mild sleepiness for <10 seconds after waking, then normal", "score": 0 },
+        { "label": "Clearly abnormal", "score": 4 }
+      ]
+    },
+    {
+      "id": "amt4",
+      "heading": "[2] AMT4",
+      "instructions": ["Age, date of birth, place (name of the hospital or building), current year."],
+      "options": [
+        { "label": "No mistakes", "score": 0 },
+        { "label": "1 mistake", "score": 1 },
+        { "label": "2 or more mistakes/untestable", "score": 2 }
+      ]
+    },
+    {
+      "id": "attention",
+      "heading": "[3] ATTENTION",
+      "instructions": [
+        "Ask the patient: \u201cPlease tell me the months of the year in backwards order, starting at December.\u201d",
+        "To assist initial understanding one prompt of \u201cwhat is the month before December?\u201d is permitted."
+      ],
+      "optionsLabel": "Months of the year backwards",
+      "options": [
+        { "label": "Achieves 7 months or more correctly", "score": 0 },
+        { "label": "Starts but scores <7 months / refuses to start", "score": 1 },
+        { "label": "Untestable (cannot start because unwell, drowsy, inattentive)", "score": 2 }
+      ]
+    },
+    {
+      "id": "acuteChange",
+      "heading": "[4] ACUTE CHANGE OR FLUCTUATING COURSE",
+      "instructions": [
+        "Evidence of significant change or fluctuation in: alertness, cognition, other mental function (eg. paranoia, hallucinations) arising over the last 2 weeks and still evident in last 24hrs"
+      ],
+      "options": [
+        { "label": "No", "score": 0 },
+        { "label": "Yes", "score": 4 }
+      ]
+    }
+  ],
+  "scoreLabel": "4AT SCORE",
+  "bands": [
+    { "min": 4, "max": 12, "label": "4 or above:", "text": "possible delirium +/- cognitive impairment" },
+    { "min": 1, "max": 3, "label": "1-3:", "text": "possible cognitive impairment" },
+    { "min": 0, "max": 0, "label": "0:", "text": "delirium or severe cognitive impairment unlikely (but delirium still possible if [4] information incomplete)" }
+  ],
+  "notDiagnostic": "A score of 4 or more suggests delirium but is not diagnostic: more detailed assessment of mental status may be required to reach a diagnosis.",
+  "guidanceNotes": [
+    "The 4AT is a screening instrument designed for rapid initial assessment of delirium and cognitive impairment. A score of 4 or more suggests delirium but is not diagnostic: more detailed assessment of mental status may be required to reach a diagnosis. A score of 1-3 suggests cognitive impairment and more detailed cognitive testing and informant history-taking are required. A score of 0 does not definitively exclude delirium or cognitive impairment: more detailed testing may be required depending on the clinical context. Items 1-3 are rated solely on observation of the patient at the time of assessment. Item 4 requires information from one or more source(s), eg. your own knowledge of the patient, other staff who know the patient (eg. ward nurses), GP letter, case notes, carers. The tester should take account of communication difficulties (hearing impairment, dysphasia, lack of common language) when carrying out the test and interpreting the score.",
+    "Alertness: Altered level of alertness is very likely to be delirium in general hospital settings. If the patient shows significant altered alertness during the bedside assessment, score 4 for this item. AMT4 (Abbreviated Mental Test - 4): This score can be extracted from items in the AMT10 if the latter is done immediately before. Acute Change or Fluctuating Course: Fluctuation can occur without delirium in some cases of dementia, but marked fluctuation usually indicates delirium. To help elicit any hallucinations and/or paranoid thoughts ask the patient questions such as, \u201cAre you concerned about anything going on here?\u201d; \u201cDo you feel frightened by anything or anyone?\u201d; \u201cHave you been seeing or hearing anything unusual?\u201d"
+  ],
+  "attribution": [
+    "4AT \u00a9 2011\u20132014 Alasdair MacLullich.",
+    "Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/.",
+    "Official and current version: https://www.the4at.com/.",
+    "Changes: the form's layout has been adapted for on-screen use. The wording, items, scoring and guidance notes have not been changed.",
+    "No warranty is given as to accuracy or fitness for purpose."
+  ],
+  "officialUrl": "https://www.the4at.com/"
+}
